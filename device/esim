@@ -1,0 +1,109 @@
+#!/bin/sh
+# Manage eSIM profiles on an eUICC (eSIM adapter card) through the modem.
+# A thin wrapper around lpac using its QMI-over-QRTR APDU backend.
+set -eu
+
+export LPAC_APDU="${LPAC_APDU:-qmi_qrtr}"
+export LPAC_APDU_QMI_UIM_SLOT="${LPAC_APDU_QMI_UIM_SLOT:-1}"
+export LPAC_HTTP="${LPAC_HTTP:-curl}"
+
+usage() {
+	cat <<EOF
+Usage: esim <command> [args]
+
+  info                      show the EID and free memory of the eUICC
+  list                      list installed profiles
+  enable <iccid|nickname>   switch to a profile
+  disable <iccid|nickname>  disable a profile
+  rename <iccid|nickname> <new nickname>
+  download <LPA:1\$...>      download a profile from an activation code
+  delete <iccid|nickname>   delete a profile (cannot be undone)
+  notifications             send pending notifications to the operators
+  raw <lpac args...>        run lpac directly
+
+The card is reached through the modem (QMI over QRTR, slot $LPAC_APDU_QMI_UIM_SLOT).
+EOF
+}
+
+lpac_run() {
+	out=$(lpac "$@" 2>/dev/null) || true
+	out=$(printf '%s\n' "$out" | grep '"type":"lpa"' | tail -n 1)
+	if [ -z "$out" ]; then
+		echo "esim: no answer from lpac (is the modem up?)" >&2
+		exit 1
+	fi
+	if [ "$(printf '%s' "$out" | jq -r .payload.code)" != 0 ]; then
+		printf '%s' "$out" | jq -r '"esim: " + .payload.message + " " + (.payload.data | tostring)' >&2
+		exit 1
+	fi
+	printf '%s' "$out"
+}
+
+# resolve an ICCID or a nickname to an ICCID
+iccid_of() {
+	lpac_run profile list | jq -r --arg k "$1" \
+		'.payload.data[] | select(.iccid == $k or .profileNickname == $k) | .iccid' | head -n 1 | grep . ||
+		{ echo "esim: no profile '$1'" >&2; exit 1; }
+}
+
+need_root() {
+	[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+}
+
+cmd="${1:-}"
+[ -n "$cmd" ] || { usage; exit 1; }
+shift
+case "$cmd" in
+help|-h|--help) usage; exit 0 ;;
+esac
+need_root "$cmd" "$@"
+
+case "$cmd" in
+info)
+	lpac_run chip info | jq -r '.payload.data |
+		"EID:          " + .eidValue,
+		"Firmware:     " + .EUICCInfo2.euiccFirmwareVer,
+		"Free storage: " + (.EUICCInfo2.extCardResource.freeNonVolatileMemory | tostring) + " bytes",
+		"SM-DS:        " + (.EuiccConfiguredAddresses.rootDsAddress // "-"),
+		"SM-DP+:       " + (.EuiccConfiguredAddresses.defaultDpAddress // "-")'
+	;;
+list)
+	lpac_run profile list | jq -r '.payload.data[] |
+		(if .profileState == "enabled" then "* " else "  " end) + .iccid + "  " +
+		(.serviceProviderName // "-") + "  " + (.profileNickname // .profileName // "-")'
+	;;
+enable|disable)
+	[ $# -eq 1 ] || { usage; exit 1; }
+	id=$(iccid_of "$1")
+	lpac_run profile "$cmd" "$id" >/dev/null
+	echo "Profile $id: ${cmd}d. The modem re-reads the card; registration may take a few minutes."
+	;;
+rename)
+	[ $# -eq 2 ] || { usage; exit 1; }
+	id=$(iccid_of "$1")
+	lpac_run profile nickname "$id" "$2" >/dev/null
+	echo "Profile $id renamed to '$2'"
+	;;
+download)
+	[ $# -eq 1 ] || { usage; exit 1; }
+	lpac_run profile download -a "$1" | jq -r '.payload.message'
+	lpac_run notification process -a -r >/dev/null || true
+	;;
+delete)
+	[ $# -eq 1 ] || { usage; exit 1; }
+	id=$(iccid_of "$1")
+	lpac_run profile delete "$id" >/dev/null
+	lpac_run notification process -a -r >/dev/null || true
+	echo "Profile $id deleted"
+	;;
+notifications)
+	lpac_run notification process -a -r | jq -r '.payload.message'
+	;;
+raw)
+	exec lpac "$@"
+	;;
+*)
+	usage
+	exit 1
+	;;
+esac

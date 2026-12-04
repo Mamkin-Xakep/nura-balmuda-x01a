@@ -1,0 +1,13 @@
+Fully AI-generated work. No proprietary firmware or private data.
+
+R22: BALMUDA X01A Nura/Linux source snapshot
+
+Unofficial Nura (postmarketOS) + mainline Linux 7.3-rc7 source snapshot
+for BALMUDA X01A / A101BM. Includes X01A DT, OV8856/OV48B camera work,
+flashlight/RGB, device packages and docs.
+
+R22 state: boots from boot_a; slot _b unchanged; audio not yet working;
+no proprietary firmware, no private data, no binaries, no experimental
+post-R22 audio work.
+
+Firmware recipes only; see docs/FIRMWARE-GLOBAL.md and docs/FIRMWARE.md.

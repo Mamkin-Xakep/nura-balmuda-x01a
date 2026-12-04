@@ -1,0 +1,44 @@
+#!/bin/sh
+# Torch control with a remembered brightness level.
+#   x01a-torch on|off|toggle|state|set <level>
+# state prints "<current> <saved level> <max>".
+
+led=
+for d in /sys/class/leds/*:torch /sys/class/leds/*:flash; do
+	[ -e "$d/brightness" ] && led=$d && break
+done
+[ -n "$led" ] || { echo "no torch LED" >&2; exit 1; }
+
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/x01a-torch
+max=$(cat "$led/max_brightness")
+lvl=$(cat "$conf" 2>/dev/null)
+case "$lvl" in
+	''|*[!0-9]*) lvl=$max ;;
+esac
+[ "$lvl" -ge 1 ] 2>/dev/null || lvl=1
+[ "$lvl" -le "$max" ] || lvl=$max
+cur=$(cat "$led/brightness")
+
+case "$1" in
+on)	echo "$lvl" > "$led/brightness" ;;
+off)	echo 0 > "$led/brightness" ;;
+toggle)
+	if [ "$cur" -gt 0 ]; then
+		echo 0 > "$led/brightness"
+	else
+		echo "$lvl" > "$led/brightness"
+	fi ;;
+set)
+	case "$2" in
+		''|*[!0-9]*) echo "usage: $0 set <1-$max>" >&2; exit 1 ;;
+	esac
+	lvl=$2
+	[ "$lvl" -ge 1 ] || lvl=1
+	[ "$lvl" -le "$max" ] || lvl=$max
+	mkdir -p "$(dirname "$conf")"
+	echo "$lvl" > "$conf"
+	[ "$cur" -gt 0 ] && echo "$lvl" > "$led/brightness" ;;
+state)	echo "$cur $lvl $max" ;;
+*)	echo "usage: $0 on|off|toggle|state|set <level>" >&2; exit 1 ;;
+esac
+exit 0

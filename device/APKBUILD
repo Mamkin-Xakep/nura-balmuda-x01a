@@ -1,0 +1,125 @@
+# Reference: <https://nura.eco/devicepkg>
+pkgname=device-balmuda-x01a
+pkgdesc="BALMUDA Phone"
+pkgver=1
+pkgrel=14
+url="https://nura.eco"
+license="MIT"
+arch="aarch64"
+options="!check !archcheck"
+install="$pkgname.post-install $pkgname.post-upgrade $pkgname.pre-deinstall"
+depends="
+	linux-balmuda-x01a
+	mkbootimg
+	postmarketos-base
+	bash
+	fastfetch
+	jq
+	lpac
+	modemmanager
+	81voltd
+	81voltd-systemd
+	python3
+	qrtr
+	firmware-balmuda-x01a-adreno
+	firmware-balmuda-x01a-adsp
+	firmware-balmuda-x01a-bluetooth
+	firmware-balmuda-x01a-cdsp
+	firmware-balmuda-x01a-ipa
+	firmware-balmuda-x01a-modem
+	firmware-balmuda-x01a-venus
+	firmware-balmuda-x01a-wlan
+	firmware-qcom-adreno-a650
+	linux-firmware-ath10k
+	soc-qcom
+	soc-qcom-modem
+	bluez
+	pipewire
+	pipewire-pulse
+	pipewire-spa-bluez
+	wireplumber
+	iio-sensor-proxy
+	mesa-dri-gallium
+	mesa-vulkan-freedreno
+	i2c-tools
+	neard
+	qt6-qtdeclarative
+	evtest
+	libinput-tools
+	plymouth
+	plymouth-drm
+"
+makedepends="devicepkg-dev"
+source="
+	deviceinfo
+	modules-initfs
+	90-balmuda.preset
+	10-balmuda-console.conf
+	esim
+	90-balmuda-qmap-mtu
+	81voltd-restart.conf
+	qmi-qrtr
+	91-balmuda-sensors.rules
+	x01a-hwtest.qml
+	x01a-hwtest.desktop
+	plasma-mobile-preset.conf
+	nura.plymouth
+	nura.script
+	plymouth-nura-right.png
+	plymouth-nura-top.png
+	plymouth-nura-left.png
+	plymouth-nura-error.png
+	plymouth-nura-text.png
+"
+
+build() {
+	devicepkg_build $startdir $pkgname
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+	install -Dm644 "$srcdir"/90-balmuda.preset "$pkgdir"/usr/lib/systemd/system-preset/90-balmuda.preset
+	install -Dm644 "$srcdir"/10-balmuda-console.conf "$pkgdir"/usr/lib/sysctl.d/10-balmuda-console.conf
+	install -Dm755 "$srcdir"/esim "$pkgdir"/usr/bin/esim
+	install -Dm755 "$srcdir"/90-balmuda-qmap-mtu \
+		"$pkgdir"/usr/lib/NetworkManager/dispatcher.d/90-balmuda-qmap-mtu
+	install -d "$pkgdir"/usr/lib/NetworkManager/dispatcher.d/pre-up.d
+	ln -s ../90-balmuda-qmap-mtu "$pkgdir"/usr/lib/NetworkManager/dispatcher.d/pre-up.d/90-balmuda-qmap-mtu
+	install -Dm644 "$srcdir"/81voltd-restart.conf \
+		"$pkgdir"/usr/lib/systemd/system/81voltd.service.d/10-balmuda-restart.conf
+	install -Dm755 "$srcdir"/qmi-qrtr "$pkgdir"/usr/bin/qmi-qrtr
+	install -Dm644 "$srcdir"/91-balmuda-sensors.rules \
+		"$pkgdir"/usr/lib/udev/rules.d/91-balmuda-sensors.rules
+	install -Dm644 "$srcdir"/x01a-hwtest.qml "$pkgdir"/usr/share/x01a-hwtest/main.qml
+	install -Dm644 "$srcdir"/x01a-hwtest.desktop \
+		"$pkgdir"/usr/share/applications/x01a-hwtest.desktop
+	install -Dm644 "$srcdir"/plasma-mobile-preset.conf \
+		"$pkgdir"/usr/share/plasma-mobile-device-presets/kc,mizuki04.conf
+
+	local theme="$pkgdir"/usr/share/plymouth/themes/nura
+	install -Dm644 "$srcdir"/nura.plymouth "$srcdir"/nura.script -t "$theme"
+	for img in right top left error text; do
+		install -Dm644 "$srcdir"/plymouth-nura-$img.png "$theme"/$img.png
+	done
+}
+sha512sums="
+88aac230e46c329a7a654747d06298b419def6ec039efad2f17de6236c70ba05867466d0ef3eaf74dcfc5f9f576e3027b95e95d2b3cb7623c774336139e7b111  deviceinfo
+cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e  modules-initfs
+78a0ee1fc977e7615283a0ee9df8095041d9f97d3ff4f5aeef2322d3cada40355667346c10119a7033669dcdf071b1e6120ff6923c9f5baefbe9f152fa089838  90-balmuda.preset
+fe90f311001f29704c30f0a0aaf14470a416595650c593f45761e36e68664c4a64a25334da1e25858f7bee391893257778bc728a7c38c64a20a28aed849ed133  10-balmuda-console.conf
+9661c35aefc83c435095ed9d1fc6b49630edd47c3f77db8a61cf7ac039f94afed1602819ec51ddca4615c74ca32edb08d71d6143b2b9facafaac9a6266b0718a  esim
+877f36fad591b758988e88d09e5de2d050505870db8305973d203df294431f89b34352c539ea2f520a36c4f529b46688142b93f3cff84008da7863515a6eba63  90-balmuda-qmap-mtu
+806550e70745556b3f6c06abfcc26e309e78ff766b9e88fa1f1b6de1db81223529dcbce57ca33711fde9627c71510c709fc362a3af68dce8119f915561fd120b  81voltd-restart.conf
+1f4dd896bec1b273f78fa6f73c8957173ae929b56b85fd6faac77b3385c2f5106e762983b24846c3317add1b755730f3245086ecefd5d8211c29894f1079c1b7  qmi-qrtr
+a67da403cf66c1d7476a848a1e253d5e6acaa3114c5cfa86885b588753a771b3922bf5c289c65d720212b8b68f803ace7f7a599d92a19e3f937e4eaa1fd8ed5b  91-balmuda-sensors.rules
+ff1df8b959137773d6603d2d10a590ac6c22dcf3a3f148c9eccc1289b06dabe7fd8085ba5b0471bd54ed2724fee7c0d46eda795717dd416f7e91a159610db0eb  x01a-hwtest.qml
+9638820ce2d7134326770fc082e1c087a1920418be7f266e1f96e13cbc0ecfdadda1b5afd6a810e8b008ebae20ce7b3de07727aa2c5e93154860cd1f9c1e9df7  x01a-hwtest.desktop
+40308f9b46620eaaf293be7bc68a8c8def1e1316b4601e4bf6686ebffb49de7c501b0725f2cae5a6a09cefcf35957edd042cba4ba815bb8c04eba3b4c6a29649  plasma-mobile-preset.conf
+24bf4dd3b32ca170a9da3cb8c58e00aa8ed20914516c3f8288db7fb8963698973c3d531261b81692c027d8b83877d5e68c6a9970b6b6eb7f11be61fd5252b4c4  nura.plymouth
+d38943d25b1ecbc986a97495c33beb812c16db97eb9419fa917a709846258c6f3e689ce2153b691c7456e72332760d5bb2c1b355cddfad1cb6efec7e1f3b449d  nura.script
+d6d8c407b3a22961ec5885a6c534a360198661c39c8b428e20142c48b88951e913c069a24962091b3fb3f397073671ca6e95678f27ae769ad2e6a031084ffcc6  plymouth-nura-right.png
+3f4b8cb75d16f08fec0f6808b5951e558505e3fb223823e057a2690b6ca98f65419806ac2c3b5b9664bf1b780a3d4efe6df7fd32bb9eb320cc6259cb9f7f5e8e  plymouth-nura-top.png
+8cbb2f23c9f764d67d84e97ad9d4981730fe0eaebd410501a86c680dd0bac5348df41973bba8594cbd7a169ebfdca3a8cd21d262e83916124f4484218469d582  plymouth-nura-left.png
+5afe83c11d1c2e705a6b359d00341a1ff7cad5521ef17820711d383b9b9312e3970879727e6d6a02e5e61a1dcd3c6363e96d5dc1c916c0f570eb79b170de2751  plymouth-nura-error.png
+4fc5a335df3976b3922ca896e3e6706503507a8853780fe22a494b127040d032736e5d14e980638f6897ca6c6262b3fa2639e2b80b6949ee472d342078252c4c  plymouth-nura-text.png
+"

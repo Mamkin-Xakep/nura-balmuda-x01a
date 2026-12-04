@@ -1,0 +1,68 @@
+#!/usr/bin/python3
+# Load an MCFG (modem configuration) file into the modem over QRTR.
+# qmicli --pdc-load-config crashes (it g_free()s GMappedFile contents).
+import hashlib, socket, struct, subprocess, sys
+
+PDC_SERVICE = 36
+SOFTWARE = 1
+CHUNK = 0x400
+
+
+def find_service(svc):
+    out = subprocess.run(["qrtr-lookup"], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) >= 5 and f[0] == str(svc):
+            return int(f[3]), int(f[4])
+    sys.exit("PDC service not found")
+
+
+def tlvs(payload):
+    res, i = {}, 0
+    while i + 3 <= len(payload):
+        t, l = struct.unpack_from("<BH", payload, i)
+        res[t] = payload[i + 3:i + 3 + l]
+        i += 3 + l
+    return res
+
+
+def main():
+    path = sys.argv[1]
+    data = open(path, "rb").read()
+    cid = hashlib.sha1(data).digest()
+    addr = find_service(PDC_SERVICE)
+    s = socket.socket(socket.AF_QIPCRTR, socket.SOCK_DGRAM)
+    s.settimeout(20)
+    txn, off, token = 1, 0, 1
+    print("config id", cid.hex(), "size", len(data))
+    while off < len(data):
+        chunk = data[off:off + CHUNK]
+        v = struct.pack("<IB", SOFTWARE, len(cid)) + cid
+        v += struct.pack("<IH", len(data), len(chunk)) + chunk
+        body = struct.pack("<BH", 1, len(v)) + v + struct.pack("<BHI", 0x10, 4, token)
+        s.sendto(struct.pack("<BHHH", 0, txn, 0x26, len(body)) + body, addr)
+        got_resp = got_ind = False
+        while not (got_resp and got_ind):
+            msg = s.recv(65536)
+            mtype, mtxn, mid, ml = struct.unpack_from("<BHHH", msg)
+            if mid != 0x26:
+                continue
+            t = tlvs(msg[7:7 + ml])
+            if mtype == 2 and mtxn == txn:
+                r, e = struct.unpack("<HH", t[2])
+                if r:
+                    sys.exit(f"load failed at {off}: QMI error {e}")
+                got_resp = True
+            elif mtype == 4:
+                e = struct.unpack("<H", t[2])[0] if 2 in t else 0
+                if e:
+                    sys.exit(f"load indication error at {off}: QMI error {e}")
+                rem = struct.unpack("<I", t[0x12])[0] if 0x12 in t else None
+                got_ind = True
+        off += len(chunk)
+        txn += 1
+        token += 1
+    print("loaded, remaining", rem)
+
+
+main()

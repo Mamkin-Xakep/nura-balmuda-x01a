@@ -1,0 +1,100 @@
+Готовый patch конфигурации ядра Linux 7.3-rc7 для звука SM7250 (Balmuda X01A).
+Проверено по /root/ksu-balmuda/linux-v7.3 и /root/ksu-balmuda/out-mizuki/.config.
+Исходники ядра, out-mizuki и телефон не трогались; ядро не собиралось.
+
+================================================================================
+ВАЖНО: конфиг уже почти полностью готов
+================================================================================
+В out-mizuki/.config уже включены (=m):
+  CONFIG_SOUNDWIRE, CONFIG_SOUNDWIRE_QCOM, CONFIG_REGMAP_SOUNDWIRE,
+  CONFIG_SND_SOC_QCOM, CONFIG_SND_SOC_QCOM_COMMON, CONFIG_SND_SOC_QCOM_SDW,
+  CONFIG_SND_SOC_QDSP6 и ВСЕ его select-подопции (AFE/ADM/ASM/APM/PRM/...),
+  CONFIG_QCOM_APR, CONFIG_SND_SOC_LPASS_* (CPU/PLATFORM/HDMI/CDC_DMA/SC7180/SC7280,
+  MACRO_COMMON/RX/TX/VA/WSA), CONFIG_SND_SOC_WCD938X(+_SDW), WCD_MBHC,
+  WCD_CLASSH, WCD_COMMON, CONFIG_SND_SOC_SM8250, CONFIG_SND_SOC_SC7280,
+  CONFIG_CLK_GFM_LPASS_SM8250, CONFIG_SC_LPASS_CORECC_7280, CONFIG_SC_LPASSCC_7280.
+Единственная отсутствующая opcode-опция: CONFIG_SND_SOC_TFA9874 (=n).
+
+Причина "no soundcards" НЕ в конфиге: в
+  arch/arm64/boot/dts/qcom/sm7250-kc-mizuki04-x01a.dtsi
+явно выключены:
+  &speaker_amp { status = "disabled"; };
+  &sound      { status = "disabled"; };
+(комментарий в файле: gpio49-52 заняты QuickLogic EOS S3, поэтому pri_mi2s
+&sound приходится держать выключенным). DTS правит другой агент.
+
+================================================================================
+ГОТОВЫЙ ВЫЗОВ (вставить в build-direct-linux.sh после остальных scripts/config)
+================================================================================
+K=/root/ksu-balmuda/linux-v7.3
+OUT=/root/ksu-balmuda/out-mizuki
+
+"$K/scripts/config" --file "$OUT/.config" \
+  --module SOUNDWIRE \
+  --module SOUNDWIRE_QCOM \
+  --module REGMAP_SOUNDWIRE \
+  --module QCOM_APR \
+  --module SND_SOC_QCOM \
+  --module SND_SOC_QCOM_COMMON \
+  --module SND_SOC_QCOM_SDW \
+  --module SND_SOC_QDSP6 \
+  --module SND_SOC_QDSP6_COMMON \
+  --module SND_SOC_QDSP6_CORE \
+  --module SND_SOC_QDSP6_AFE \
+  --module SND_SOC_QDSP6_AFE_DAI \
+  --module SND_SOC_QDSP6_AFE_CLOCKS \
+  --module SND_SOC_QDSP6_ADM \
+  --module SND_SOC_QDSP6_ROUTING \
+  --module SND_SOC_QDSP6_ASM \
+  --module SND_SOC_QDSP6_ASM_DAI \
+  --module SND_SOC_QDSP6_APM \
+  --module SND_SOC_QDSP6_PRM \
+  --module SND_SOC_LPASS_CPU \
+  --module SND_SOC_LPASS_PLATFORM \
+  --module SND_SOC_LPASS_CDC_DMA \
+  --module SND_SOC_LPASS_MACRO_COMMON \
+  --module SND_SOC_LPASS_RX_MACRO \
+  --module SND_SOC_LPASS_TX_MACRO \
+  --module SND_SOC_LPASS_VA_MACRO \
+  --module SND_SOC_WCD_MBHC \
+  --module SND_SOC_WCD_CLASSH \
+  --module SND_SOC_WCD_COMMON \
+  --module SND_SOC_WCD938X_SDW \
+  --module SND_SOC_WCD938X \
+  --module SND_SOC_SM8250 \
+  --module SND_SOC_SC7280 \
+  --module SND_SOC_TFA9874 \
+  --module CLK_GFM_LPASS_SM8250 \
+  --module SC_LPASS_CORECC_7280 \
+  --module SC_LPASSCC_7280
+# затем уже существующий в скрипте: make ... olddefconfig
+
+Если хочется минимальный patch (только реальное изменение):
+"$K/scripts/config" --file "$OUT/.config" --module SND_SOC_TFA9874
+
+================================================================================
+Краткие пояснения по опциям (VM = уже =m в .config)
+================================================================================
+SOUNDWIRE / SOUNDWIRE_QCOM / REGMAP_SOUNDWIRE — шина SoundWire и QCOM-контроллер
+  (в 7.3: drivers/soundwire/Kconfig). VM.
+SND_SOC_QCOM* — зонтичный Qualcomm ASoC + общий код + SoundWire-помощники
+  (sound/soc/qcom/Kconfig). НЕТ опции SND_SOC_QCOM_AUDIO_* — таких имён в 7.3 нет.
+QCOM_APR — шина APR (drivers/soc/qcom/Kconfig:254). НЕТ CONFIG_SND_SOC_QCOM_APR.
+SND_SOC_QDSP6* — q6afe/q6asm/q6adm/q6apm/q6prm APR-драйверы. В 7.3 нет
+  CONFIG_SND_SOC_Q6*, CONFIG_SND_SOC_Q6AFE, CONFIG_SND_SOC_QDSP6_APR —
+  правильные имена только SND_SOC_QDSP6*. VM.
+SND_SOC_LPASS_* — LPASS CPU/PLATFORM/HDMI/CDC_DMA, SC7180/SC7280 и macros
+  (RX/TX/VA/WSA + MACRO_COMMON). VM.
+SND_SOC_WCD938X_SDW — выбирает SND_SOC_WCD938X + SND_SOC_WCD_MBHC +
+  REGMAP_SOUNDWIRE; SND_SOC_WCD938X выбирает WCD_CLASSH/WCD_COMMON/MULTIPLEXER.
+  VM. НЕТ CONFIG_SND_SOC_WCD_CLSH_V2 — в 7.3 она называется SND_SOC_WCD_CLASSH.
+SND_SOC_SM8250 — machine driver "qcom,sm8250-sndcard"; поддерживает SDW/WCD938x
+  (qcom_snd_sdw_startup / qcom_snd_wcd_jack_setup) и Variant "sm8250",
+  совпадает с compatible в sm7250-kc-mizuki04.dts. VM.
+SND_SOC_SC7280 — machines driver "qcom,sc7280-..."; только если DTS-агент
+  выберет sc7280-совместимый machine node. VM (можно оставить).
+SND_SOC_TFA9874 — единственный mainline-драйвер для nxp,tfa9874; НЕ TFA9888
+  и не "tfa98xx". Проверка revision == 0x0c74 — риск не завестись.
+  СЕЙЧАС =n, включается этим patch-ом.
+CLK_GFM_LPASS_SM8250 / SC_LPASS_CORECC_7280 / SC_LPASSCC_7280 — clock-драйверы;
+  уже =m. Для ADSP-пути реально нужен только GFM (см. NOTES-config.md).

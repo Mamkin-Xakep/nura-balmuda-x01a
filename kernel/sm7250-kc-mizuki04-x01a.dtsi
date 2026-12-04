@@ -1,0 +1,1074 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * BALMUDA Phone (X01A, A101BM) hardware, included at the end of
+ * sm7250-kc-mizuki04.dts. The base file was derived from the OnePlus Nord
+ * (avicii); everything below follows the stock X01A device tree instead and
+ * takes precedence over the avicii leftovers.
+ */
+
+#include <dt-bindings/input/ti-drv260x.h>
+
+/ {
+	aliases {
+		/delete-property/ serial0;
+		/delete-property/ serial1;
+		hsuart0 = &uart5;
+	};
+
+	/* OnePlus only */
+	/delete-node/ alert-slider;
+	/delete-node/ gpio-keys;
+
+	/* Stock gpio_keys: only volume down is a GPIO, volume up is RESIN */
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&x01a_vol_down_default>;
+
+		key-volume-down {
+			label = "Volume Down";
+			gpios = <&pm8150l_gpios 5 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEDOWN>;
+			debounce-interval = <20>;
+			wakeup-source;
+		};
+	};
+};
+
+&pon_resin {
+	linux,code = <KEY_VOLUMEUP>;
+
+	status = "okay";
+};
+
+&pm8150l_gpios {
+	x01a_vol_down_default: x01a-vol-down-default-state {
+		pins = "gpio5";
+		function = "normal";
+		input-enable;
+		bias-pull-up;
+		power-source = <0>;
+	};
+};
+
+/*
+ * Stock memory map. It differs from the avicii one in the camera, npu,
+ * video and cdsp carve-outs (which sit inside the larger avicii qtee region).
+ */
+&qtee_apps_mem {
+	reg = <0x0 0x81e00000 0x0 0x2600000>;
+};
+
+&camera_mem {
+	reg = <0x0 0x86000000 0x0 0x500000>;
+};
+
+&npu_mem {
+	reg = <0x0 0x86500000 0x0 0x500000>;
+};
+
+&video_mem {
+	reg = <0x0 0x86a00000 0x0 0x500000>;
+};
+
+&cvp_mem {
+	reg = <0x0 0x86f00000 0x0 0x500000>;
+};
+
+&cdsp_mem {
+	reg = <0x0 0x87400000 0x0 0x1e00000>;
+};
+
+/* The base ramoops sits inside cdsp-sec; move it past dfps-data */
+/ {
+	reserved-memory {
+		/delete-node/ ramoops@9fff7000;
+
+		ramoops@a2400000 {
+			compatible = "ramoops";
+			reg = <0x0 0xa2400000 0x0 0x8000>;
+			record-size = <0x2000>;
+			console-size = <0x4000>;
+			pmsg-size = <0x1000>;
+		};
+	};
+};
+
+/*
+ * Firmware from firmware-balmuda-x01a (squashed .mbn).
+ * The stock adsp-loader picks "adsp2" when qfprom 0x213 bits [2:1] == 2,
+ * which is the case on X01A.
+ */
+&adsp {
+	firmware-name = "qcom/sm7250/balmuda/x01a/adsp2.mbn";
+
+	status = "okay";
+};
+
+&cdsp {
+	firmware-name = "qcom/sm7250/balmuda/x01a/cdsp.mbn";
+
+	status = "okay";
+};
+
+&mpss {
+	firmware-name = "qcom/sm7250/balmuda/x01a/modem.mbn";
+
+	status = "okay";
+};
+
+&venus {
+	firmware-name = "qcom/sm7250/balmuda/x01a/venus.mbn";
+
+	status = "okay";
+};
+
+&wifi {
+	/* ath10k/WCN3990/hw1.0/balmuda/x01a/board.bin */
+	firmware-name = "balmuda/x01a";
+
+	status = "okay";
+};
+
+&gmu {
+	status = "okay";
+};
+
+&gpu {
+	status = "okay";
+
+	zap-shader {
+		firmware-name = "qcom/sm7250/balmuda/x01a/a620_zap.mbn";
+	};
+};
+
+/*
+ * IPA v4.7 (stock qcom,ipa-hw-ver 0x12), same block as on SM6350. The modem
+ * waits for the "ipa-setup-ready" handshake and is killed by its watchdog
+ * ("DOG detects stalled initialization") when nothing answers.
+ */
+/ {
+	smp2p-mpss {
+		ipa_smp2p_out: ipa-ap-to-modem {
+			qcom,entry-name = "ipa";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		ipa_smp2p_in: ipa-modem-to-ap {
+			qcom,entry-name = "ipa";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+};
+
+&soc {
+	ipa: ipa@1e40000 {
+		compatible = "qcom,sm6350-ipa";
+
+		iommus = <&apps_smmu 0x520 0x0>,
+			 <&apps_smmu 0x522 0x0>;
+		reg = <0x0 0x01e40000 0x0 0x8000>,
+		      <0x0 0x01e50000 0x0 0x3000>,
+		      <0x0 0x01e04000 0x0 0x23000>;
+		reg-names = "ipa-reg",
+			    "ipa-shared",
+			    "gsi";
+
+		interrupts-extended = <&intc GIC_SPI 311 IRQ_TYPE_EDGE_RISING>,
+				      <&intc GIC_SPI 432 IRQ_TYPE_LEVEL_HIGH>,
+				      <&ipa_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
+				      <&ipa_smp2p_in 1 IRQ_TYPE_EDGE_RISING>;
+		interrupt-names = "ipa",
+				  "gsi",
+				  "ipa-clock-query",
+				  "ipa-setup-ready";
+
+		clocks = <&rpmhcc RPMH_IPA_CLK>;
+		clock-names = "core";
+
+		interconnects = <&aggre2_noc MASTER_IPA 0 &mc_virt SLAVE_EBI_CH0 0>,
+				<&aggre2_noc MASTER_IPA 0 &system_noc SLAVE_OCIMEM 0>,
+				<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_IPA_CFG 0>;
+		interconnect-names = "memory", "imem", "config";
+
+		qcom,smem-states = <&ipa_smp2p_out 0>,
+				   <&ipa_smp2p_out 1>;
+		qcom,smem-state-names = "ipa-clock-enabled-valid",
+					"ipa-clock-enabled";
+
+		qcom,gsi-loader = "self";
+		memory-region = <&ipa_fw_mem>;
+		firmware-name = "qcom/sm7250/balmuda/x01a/ipa_fws.mbn";
+
+		/* SM7250 keeps the modem tables one page above SM6350 */
+		sram = <&ipa_modem_tables>;
+
+		status = "okay";
+	};
+
+	sram@146a9000 {
+		compatible = "qcom,sm7250-imem", "syscon", "simple-mfd";
+		reg = <0x0 0x146a9000 0x0 0x3000>;
+		ranges = <0 0 0x146a9000 0x3000>;
+
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		ipa_modem_tables: modem-tables@0 {
+			reg = <0x0 0x2000>;
+		};
+	};
+};
+
+&mpss {
+	interconnects = <&mc_virt MASTER_LLCC QCOM_ICC_TAG_ALWAYS
+			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+};
+
+/* Bluetooth: WCN3990 on qupv3_se5 (stock qcom,qup_uart@894000) */
+&uart5 {
+	status = "okay";
+
+	/* Answers the version request in the WCN3991 format */
+	bluetooth {
+		compatible = "qcom,wcn3991-bt";
+		swctrl-gpios = <&tlmm 73 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+/* SE9 at 0x988000 is the sensor hub SPI on X01A, not a UART */
+&uart2 {
+	status = "disabled";
+};
+
+/* qupv3_se0_i2c (i2c@880000): haptics, speaker amp, ALS/proximity, USB switch */
+&tlmm {
+	haptics_en_default: haptics-en-default-state {
+		pins = "gpio45";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	haptics_trig_default: haptics-trig-default-state {
+		pins = "gpio44";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	als_int_default: als-int-default-state {
+		pins = "gpio111";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	nfc_int_default: nfc-int-default-state {
+		pins = "gpio34";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	nfc_enable_default: nfc-enable-default-state {
+		pins = "gpio35";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	/*
+	 * Stock nxp,pn553-pwr-en: powers the PN553 and, with it, the i2c9
+	 * pull-ups. While it is low the bus is clamped and pm8008 and pi4io
+	 * time out too, so keep it on from tlmm probe.
+	 */
+	nfc-pwr-en-hog {
+		gpio-hog;
+		gpios = <31 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "nfc-pwr-en";
+	};
+};
+
+&pm7250b_gpios {
+	/* Stock nxp,pn553-fet-g: the FET pulls VEN low while gpio7 is high */
+	nfc_fet_g_default: nfc-fet-g-default-state {
+		pins = "gpio7";
+		function = "normal";
+		output-enable;
+		bias-disable;
+		power-source = <1>;
+		qcom,drive-strength = <1>;
+	};
+};
+
+&i2c0 {
+	clock-frequency = <400000>;
+
+	status = "okay";
+
+	/delete-node/ haptics@5a;
+
+	/* Stock DRV2604@5a: vib-en gpio45, internal trigger gpio44 */
+	haptics@5a {
+		compatible = "ti,drv2604";
+		reg = <0x5a>;
+
+		enable-gpios = <&tlmm 45 GPIO_ACTIVE_HIGH>;
+		vbat-supply = <&vreg_s4a_1p8>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&haptics_en_default>, <&haptics_trig_default>;
+
+		mode = <DRV260X_LRA_MODE>;
+		library-sel = <DRV260X_LIB_LRA>;
+		/* Stock top level: rated 0x3c, clamp 0x46 (x 5.6 V / 255) */
+		vib-rated-mv = <1300>;
+		vib-overdrive-mv = <1530>;
+	};
+
+	/* Stock stk3x5a@46, irq gpio111 */
+	light-sensor@46 {
+		compatible = "sensortek,stk3335";
+		reg = <0x46>;
+
+		interrupt-parent = <&tlmm>;
+		interrupts = <111 IRQ_TYPE_EDGE_FALLING>;
+
+		vdd-supply = <&vreg_l1c_1p8>;
+
+		/* Calibrated with the black front: far 73, palm at 2-3 cm 480-550 */
+		proximity-near-level = <300>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&als_int_default>;
+	};
+};
+
+/* qupv3_se? i2c@98c000: PM8008 (kept from the base), NFC */
+&speaker_amp {
+	status = "disabled";
+};
+
+&sound {
+	status = "disabled";
+};
+
+&i2c9 {
+	clock-frequency = <400000>;
+
+	status = "okay";
+
+	/* Stock pn553@28: irq gpio34, VEN via pm7250b gpio7 FET, fw download gpio35 */
+	nfc@28 {
+		compatible = "nxp,nxp-nci-i2c";
+		reg = <0x28>;
+
+		interrupt-parent = <&tlmm>;
+		interrupts = <34 IRQ_TYPE_EDGE_RISING>;
+
+		enable-gpios = <&pm7250b_gpios 7 GPIO_ACTIVE_LOW>;
+		firmware-gpios = <&tlmm 35 GPIO_ACTIVE_HIGH>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&nfc_int_default>, <&nfc_enable_default>,
+			    <&nfc_fet_g_default>;
+	};
+};
+
+/* No I2C fuel gauge on X01A (stock uses the PM7250B QG) */
+&i2c11 {
+	status = "disabled";
+
+	/delete-node/ battery@55;
+};
+
+&pm7250b_charger {
+	/delete-property/ power-supplies;
+};
+
+/*
+ * Cameras (stock qcom,cam-sensor@0 and @3). Every rail except cam_vio
+ * (pm8150a_l8) and cam_bob is a load switch on a TLMM gpio.
+ *   rear:  CCI0 master 0, CSIPHY0, MCLK0 gpio13, reset gpio30,
+ *          AF gpio21, AVDD gpio22, DVDD gpio67
+ *   front: CCI0 master 1, CSIPHY1, MCLK1 gpio14, reset gpio29,
+ *          AVDD gpio66, DVDD gpio25
+ * The avicii HI846 from the base does not exist here. For now both slots
+ * carry a probe node that reports the sensor chip IDs.
+ */
+&cci0_i2c1 {
+	/delete-node/ camera@20;
+};
+
+&camss {
+	status = "disabled";
+	/delete-node/ ports;
+};
+
+&apps_rsc {
+	regulators-5 {
+		vreg_l8c_1p8: ldo8 {
+			regulator-name = "vreg_l8c_1p8";
+			regulator-min-microvolt = <1704000>;
+			regulator-max-microvolt = <1952000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+};
+
+&cci0 {
+	status = "okay";
+};
+
+&cci0_i2c0 {
+	/* Rear, OV48B (chip ID 0x564842 at 0x36, second SID 0x21) */
+	camera@36 {
+		compatible = "ovti,ov48b";
+		reg = <0x36>;
+		clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clock-rates = <24000000>;
+		power-domains = <&camcc TITAN_TOP_GDSC>;
+		reset-gpios = <&tlmm 30 GPIO_ACTIVE_LOW>;
+		dovdd-supply = <&vreg_l8c_1p8>;
+		avdd-supply = <&vreg_cam_rear_avdd>;
+		dvdd-supply = <&vreg_cam_rear_dvdd>;
+		afvdd-supply = <&vreg_cam_rear_afvdd>;
+		pinctrl-0 = <&cam_mclk0_default>;
+		pinctrl-names = "default";
+		orientation = <1>;
+		rotation = <90>;
+
+		port {
+			ov48b_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <595000000>;
+				remote-endpoint = <&camss_csiphy0_ep>;
+			};
+		};
+	};
+};
+
+/ {
+	vreg_cam_rear_avdd: regulator-cam-rear-avdd {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_rear_avdd";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+		gpio = <&tlmm 22 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		startup-delay-us = <1000>;
+	};
+
+	vreg_cam_rear_dvdd: regulator-cam-rear-dvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_rear_dvdd";
+		regulator-min-microvolt = <1100000>;
+		regulator-max-microvolt = <1100000>;
+		gpio = <&tlmm 67 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		startup-delay-us = <1000>;
+	};
+
+	vreg_cam_rear_afvdd: regulator-cam-rear-afvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_rear_afvdd";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+		gpio = <&tlmm 21 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		startup-delay-us = <1000>;
+	};
+};
+
+&cci0_i2c1 {
+	/* Front, OV8856 (chip ID 0x00885a, answers at 0x21 and 0x36) */
+	camera@36 {
+		compatible = "ovti,ov8856";
+		reg = <0x36>;
+		clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		clock-names = "xvclk";
+		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clock-rates = <19200000>;
+		power-domains = <&camcc TITAN_TOP_GDSC>;
+		reset-gpios = <&tlmm 29 GPIO_ACTIVE_LOW>;
+		dovdd-supply = <&vreg_l8c_1p8>;
+		avdd-supply = <&vreg_cam_front_avdd>;
+		dvdd-supply = <&vreg_cam_front_dvdd>;
+		pinctrl-0 = <&cam_mclk1_default>;
+		pinctrl-names = "default";
+		orientation = <0>;
+		rotation = <270>;
+
+		port {
+			ov8856_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <360000000 180000000>;
+				remote-endpoint = <&camss_csiphy1_ep>;
+			};
+		};
+	};
+};
+
+&camss {
+	/*
+	 * The vendor IFE windows are 0x5200 long and swallow the CSID that
+	 * follows them, so request_mem_region() fails. Keep the VFEs at 16K.
+	 */
+	reg = <0x0 0x0acb3000 0x0 0x1000>,
+	      <0x0 0x0acba000 0x0 0x1000>,
+	      <0x0 0x0acc8000 0x0 0x1000>,
+	      <0x0 0x0ace0000 0x0 0x2000>,
+	      <0x0 0x0ace2000 0x0 0x2000>,
+	      <0x0 0x0ace4000 0x0 0x2000>,
+	      <0x0 0x0ace6000 0x0 0x2000>,
+	      <0x0 0x0acaf000 0x0 0x4000>,
+	      <0x0 0x0acb6000 0x0 0x4000>,
+	      <0x0 0x0acc4000 0x0 0x4000>;
+	/* Without the HF NoC vote the VFE never acks its global reset */
+	interconnects = <&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ACTIVE_ONLY
+			 &config_noc SLAVE_CAMERA_CFG QCOM_ICC_TAG_ACTIVE_ONLY>,
+			<&mmss_noc MASTER_CAMNOC_HF0 QCOM_ICC_TAG_ALWAYS
+			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+	interconnect-names = "ahb", "hf_0";
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			camss_csiphy0_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&ov48b_ep>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+			camss_csiphy1_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&ov8856_ep>;
+			};
+		};
+	};
+};
+
+/ {
+	vreg_cam_front_avdd: regulator-cam-front-avdd {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_front_avdd";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+		gpio = <&tlmm 66 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		startup-delay-us = <1000>;
+	};
+
+	vreg_cam_front_dvdd: regulator-cam-front-dvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_front_dvdd";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		gpio = <&tlmm 25 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		startup-delay-us = <1000>;
+	};
+};
+
+/*
+ * Display: stock qcom,mdss_dsi_ilitek_ili7807s_video. avdd/avee come from the
+ * PM8150L LCDB (no mainline driver), which ABL leaves enabled.
+ */
+&dispcc {
+	status = "okay";
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_mdp {
+	status = "okay";
+};
+
+&mdss_dsi0_phy {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	status = "okay";
+
+	/delete-node/ panel@0;
+
+	panel@0 {
+		compatible = "balmuda,x01a-panel";
+		reg = <0>;
+
+		vddi-supply = <&vreg_l1c_1p8>;
+		backlight = <&pm8150l_wled>;
+		reset-gpios = <&pm8150l_gpios 3 GPIO_ACTIVE_LOW>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&mdp_vsync_te_active>, <&x01a_panel_reset>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&pm8150l_gpios {
+	/* Keep the panel (and the in-cell touch) out of reset at pinctrl setup */
+	x01a_panel_reset: x01a-panel-reset-state {
+		pins = "gpio3";
+		function = "normal";
+		power-source = <0>;
+		bias-disable;
+		output-high;
+		qcom,drive-strength = <PMIC_GPIO_STRENGTH_MED>;
+	};
+};
+
+/* Stock qcom,wled@d800: strings 0-2 (string-cfg 7), 27.5 mA full scale */
+&pm8150l_wled {
+	qcom,num-strings = <3>;
+	qcom,current-limit-microamp = <25000>;
+
+	status = "okay";
+};
+
+/*
+ * Battery: stock qcom,sm7250_2500mAh profile. Tables are its
+ * qcom,pc-temp-v2-lut (OCV in 100 uV steps per 1/100 % SOC).
+ */
+/ {
+	x01a_battery: battery {
+		compatible = "simple-battery";
+		charge-full-design-microamp-hours = <2500000>;
+		voltage-min-design-microvolt = <3400000>;
+		voltage-max-design-microvolt = <4380000>;
+		constant-charge-voltage-max-microvolt = <4380000>;
+		charge-term-current-microamp = <180000>;
+
+		ocv-capacity-celsius = <(-10) (3) (12) (25) (40) (43) (50)>;
+		/* -10 degrees C */
+		ocv-capacity-table-0 =
+			<4291500 100>, <4263800 98>, <4239400 96>, <4216700 94>,
+			<4192900 92>, <4167400 90>, <4144100 88>, <4127500 86>,
+			<4116500 84>, <4105400 82>, <4085800 80>, <4054400 78>,
+			<4021100 76>, <3997400 74>, <3980200 72>, <3963400 70>,
+			<3942800 68>, <3919600 66>, <3898300 64>, <3880000 62>,
+			<3863600 60>, <3850700 58>, <3841100 56>, <3833300 54>,
+			<3826300 52>, <3819900 50>, <3814000 48>, <3808400 46>,
+			<3803100 44>, <3798000 42>, <3792900 40>, <3787700 38>,
+			<3782500 36>, <3777000 34>, <3771400 32>, <3765400 30>,
+			<3758900 28>, <3751700 26>, <3744000 24>, <3735600 22>,
+			<3726600 20>, <3717800 18>, <3709800 16>, <3702400 14>,
+			<3695100 12>, <3687700 10>, <3684000 9>, <3679600 8>,
+			<3673900 7>, <3666200 6>, <3655400 5>, <3639300 4>,
+			<3612800 3>, <3567600 2>, <3507500 1>, <3425100 0>;
+		/* 3 degrees C */
+		ocv-capacity-table-1 =
+			<4300300 100>, <4275300 98>, <4252200 96>, <4230300 94>,
+			<4208500 92>, <4186600 90>, <4165200 88>, <4144100 86>,
+			<4123400 84>, <4104100 82>, <4087600 80>, <4074000 78>,
+			<4060000 76>, <4041800 74>, <4018100 72>, <3993200 70>,
+			<3970500 68>, <3948500 66>, <3928100 64>, <3909500 62>,
+			<3892400 60>, <3876800 58>, <3862600 56>, <3849500 54>,
+			<3837300 52>, <3825500 50>, <3814800 48>, <3806900 46>,
+			<3801500 44>, <3797100 42>, <3793400 40>, <3790300 38>,
+			<3787200 36>, <3783300 34>, <3778600 32>, <3773500 30>,
+			<3768100 28>, <3762400 26>, <3755900 24>, <3747800 22>,
+			<3738000 20>, <3727000 18>, <3714700 16>, <3701500 14>,
+			<3690200 12>, <3682200 10>, <3679000 9>, <3675400 8>,
+			<3670600 7>, <3664200 6>, <3655100 5>, <3640400 4>,
+			<3612800 3>, <3564800 2>, <3502400 1>, <3418700 0>;
+		/* 12 degrees C */
+		ocv-capacity-table-2 =
+			<4344900 100>, <4319200 98>, <4294400 96>, <4270700 94>,
+			<4248100 92>, <4226100 90>, <4203900 88>, <4182000 86>,
+			<4160500 84>, <4139400 82>, <4118800 80>, <4099000 78>,
+			<4080200 76>, <4062000 74>, <4044200 72>, <4027000 70>,
+			<4008900 68>, <3987600 66>, <3963300 64>, <3940400 62>,
+			<3920500 60>, <3902800 58>, <3887100 56>, <3873300 54>,
+			<3860900 52>, <3849700 50>, <3839400 48>, <3829900 46>,
+			<3820800 44>, <3811900 42>, <3803800 40>, <3796400 38>,
+			<3789700 36>, <3784300 34>, <3780400 32>, <3777100 30>,
+			<3773400 28>, <3769000 26>, <3763600 24>, <3756600 22>,
+			<3747300 20>, <3736400 18>, <3724100 16>, <3709900 14>,
+			<3696900 12>, <3687900 10>, <3684400 9>, <3680600 8>,
+			<3675800 7>, <3669800 6>, <3661000 5>, <3646600 4>,
+			<3617000 3>, <3566700 2>, <3503200 1>, <3419000 0>;
+		/* 25 degrees C */
+		ocv-capacity-table-3 =
+			<4326400 100>, <4303500 98>, <4280900 96>, <4258900 94>,
+			<4237400 92>, <4215700 90>, <4194300 88>, <4173100 86>,
+			<4152400 84>, <4132200 82>, <4112200 80>, <4092700 78>,
+			<4073600 76>, <4055200 74>, <4037600 72>, <4020500 70>,
+			<4003200 68>, <3985600 66>, <3967400 64>, <3947500 62>,
+			<3925200 60>, <3903900 58>, <3887900 56>, <3875300 54>,
+			<3864100 52>, <3853400 50>, <3843600 48>, <3834600 46>,
+			<3826000 44>, <3818000 42>, <3810900 40>, <3804500 38>,
+			<3798500 36>, <3792600 34>, <3786800 32>, <3780700 30>,
+			<3773800 28>, <3766000 26>, <3758000 24>, <3750100 22>,
+			<3742100 20>, <3732900 18>, <3721400 16>, <3708600 14>,
+			<3698300 12>, <3692000 10>, <3689200 9>, <3686400 8>,
+			<3683300 7>, <3679800 6>, <3674000 5>, <3659800 4>,
+			<3626400 3>, <3579200 2>, <3520300 1>, <3445500 0>;
+		/* 40 degrees C */
+		ocv-capacity-table-4 =
+			<4326400 100>, <4303500 98>, <4280900 96>, <4258900 94>,
+			<4237400 92>, <4215700 90>, <4194300 88>, <4173100 86>,
+			<4152400 84>, <4132200 82>, <4112200 80>, <4092700 78>,
+			<4073600 76>, <4055200 74>, <4037600 72>, <4020500 70>,
+			<4003200 68>, <3985600 66>, <3967400 64>, <3947500 62>,
+			<3925200 60>, <3903900 58>, <3887900 56>, <3875300 54>,
+			<3864100 52>, <3853400 50>, <3843600 48>, <3834600 46>,
+			<3826000 44>, <3818000 42>, <3810900 40>, <3804500 38>,
+			<3798500 36>, <3792600 34>, <3786800 32>, <3780700 30>,
+			<3773800 28>, <3766000 26>, <3758000 24>, <3750100 22>,
+			<3742100 20>, <3732900 18>, <3721400 16>, <3708600 14>,
+			<3698300 12>, <3692000 10>, <3689200 9>, <3686400 8>,
+			<3683300 7>, <3679800 6>, <3674000 5>, <3659800 4>,
+			<3626400 3>, <3579200 2>, <3520300 1>, <3445500 0>;
+		/* 43 degrees C */
+		ocv-capacity-table-5 =
+			<4201800 100>, <4183000 98>, <4164400 96>, <4146200 94>,
+			<4128200 92>, <4110500 90>, <4093300 88>, <4076500 86>,
+			<4060200 84>, <4044400 82>, <4029200 80>, <4014100 78>,
+			<3998800 76>, <3983100 74>, <3967000 72>, <3950300 70>,
+			<3931400 68>, <3912600 66>, <3896900 64>, <3884300 62>,
+			<3873700 60>, <3864200 58>, <3855200 56>, <3847000 54>,
+			<3839400 52>, <3832100 50>, <3825300 48>, <3818800 46>,
+			<3812700 44>, <3807100 42>, <3801500 40>, <3795300 38>,
+			<3788300 36>, <3780800 34>, <3773000 32>, <3765000 30>,
+			<3756700 28>, <3748600 26>, <3741200 24>, <3733800 22>,
+			<3725700 20>, <3715900 18>, <3704700 16>, <3694800 14>,
+			<3690300 12>, <3687300 10>, <3685600 9>, <3683100 8>,
+			<3679500 7>, <3672600 6>, <3662000 5>, <3640500 4>,
+			<3605400 3>, <3558600 2>, <3503000 1>, <3433800 0>;
+		/* 50 degrees C */
+		ocv-capacity-table-6 =
+			<4200600 100>, <4181900 98>, <4163300 96>, <4145200 94>,
+			<4127300 92>, <4109700 90>, <4092400 88>, <4075500 86>,
+			<4059000 84>, <4043200 82>, <4028100 80>, <4013100 78>,
+			<3997900 76>, <3982300 74>, <3966200 72>, <3949500 70>,
+			<3931100 68>, <3912600 66>, <3897300 64>, <3884900 62>,
+			<3874500 60>, <3865000 58>, <3856000 56>, <3847700 54>,
+			<3839900 52>, <3832600 50>, <3825600 48>, <3819100 46>,
+			<3813000 44>, <3807300 42>, <3801600 40>, <3794600 38>,
+			<3786300 36>, <3777300 34>, <3768400 32>, <3759900 30>,
+			<3751500 28>, <3743500 26>, <3735900 24>, <3728400 22>,
+			<3720100 20>, <3710200 18>, <3698900 16>, <3689000 14>,
+			<3684700 12>, <3682000 10>, <3680400 9>, <3677800 8>,
+			<3673300 7>, <3664300 6>, <3651000 5>, <3627400 4>,
+			<3590300 3>, <3541500 2>, <3483700 1>, <3412500 0>;
+	};
+};
+
+/* Stock qpnp,qg: qcom,qgauge@4800 and qcom,qg-sdam@b100 */
+&spmi_bus {
+	pmic@2 {
+		pm7250b_qg: fuel-gauge@4800 {
+			compatible = "qcom,pm7250b-qg";
+			reg = <0x4800>, <0xb100>;
+			monitored-battery = <&x01a_battery>;
+			power-supplies = <&pm7250b_charger>;
+		};
+	};
+};
+
+/*
+ * USB: the PM7250B Type-C port picks the data role, so dwc3 has to expose a
+ * role switch, which it only does in OTG mode. Device mode until told
+ * otherwise keeps the USB network gadget up with a PC.
+ */
+&usb_1_dwc3 {
+	dr_mode = "otg";
+	usb-role-switch;
+	role-switch-default-mode = "peripheral";
+};
+
+/*
+ * Stock drives flash_0 and flash_1 together, but on this unit both the cool
+ * and the warm die light from led1 alone, led2 and led3 report an open
+ * circuit. Use led1 only so it gets the full torch/flash current.
+ */
+&pm8150l_flash {
+	status = "okay";
+
+	/delete-node/ led-0;
+
+	led-0 {
+		function = LED_FUNCTION_FLASH;
+		color = <LED_COLOR_ID_WHITE>;
+		led-sources = <1>;
+		led-max-microamp = <500000>;
+		flash-max-microamp = <1500000>;
+		flash-max-timeout-us = <1280000>;
+	};
+};
+
+/* Stock qcom,tri-led@d000: red/green/blue on pm8150l LPG channels 1-3 */
+&pm8150l_lpg {
+	status = "okay";
+
+	multi-led {
+		color = <LED_COLOR_ID_RGB>;
+		function = LED_FUNCTION_STATUS;
+
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		led@1 {
+			reg = <1>;
+			color = <LED_COLOR_ID_RED>;
+		};
+
+		led@2 {
+			reg = <2>;
+			color = <LED_COLOR_ID_GREEN>;
+		};
+
+		led@3 {
+			reg = <3>;
+			color = <LED_COLOR_ID_BLUE>;
+		};
+	};
+};
+
+&pm7250b_typec {
+	vdd-vbus-supply = <&pm7250b_vbus>;
+};
+
+/*
+ * Stock psals-vleda-supply of stk3x5a@46: pm8150_l10, 3.2 V, the proximity
+ * IR LED. stk3310 has no supply handling, so keep it on.
+ */
+&apps_rsc {
+	regulators-0 {
+		vreg_l10a_3p2: ldo10 {
+			regulator-name = "vreg_l10a_3p2";
+			regulator-min-microvolt = <3200000>;
+			regulator-max-microvolt = <3200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
+		};
+	};
+};
+
+/*
+ * QuickLogic EOS S3 sensor hub (stock qlspi_eoss3@0 on spi@988000):
+ * accelerometer, gyroscope, magnetometer, pressure. gpio49-52 are qup12
+ * here, so &sound (pri_mi2s on the same pins) has to stay disabled.
+ */
+/ {
+	vreg_micon_1p8: regulator-micon-1p8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vmicon_1p8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&tlmm 24 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-names = "default";
+		pinctrl-0 = <&micon_vmicon18_default>;
+	};
+
+	vreg_micon_1p1: regulator-micon-1p1 {
+		compatible = "regulator-fixed";
+		regulator-name = "vmicon_1p1";
+		regulator-min-microvolt = <1100000>;
+		regulator-max-microvolt = <1100000>;
+		gpio = <&tlmm 110 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-names = "default";
+		pinctrl-0 = <&micon_vmicon11_default>;
+	};
+
+	vreg_micon_sensor_1p8: regulator-micon-sensor-1p8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vsensor_1p8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&tlmm 4 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-names = "default";
+		pinctrl-0 = <&micon_vsensor18_default>;
+	};
+};
+
+&qupv3_id_1 {
+	status = "okay";
+
+	/* Same SE as &uart2, which stays disabled on X01A */
+	x01a_shub_spi: spi@988000 {
+		compatible = "qcom,geni-spi";
+		reg = <0 0x00988000 0 0x4000>;
+		clock-names = "se";
+		clocks = <&gcc GCC_QUPV3_WRAP1_S2_CLK>;
+		interrupts = <GIC_SPI 355 IRQ_TYPE_LEVEL_HIGH>;
+		dmas = <&gpi_dma0 0 2 QCOM_GPI_SPI>,
+		       <&gpi_dma0 1 2 QCOM_GPI_SPI>;
+		dma-names = "tx", "rx";
+		pinctrl-names = "default";
+		pinctrl-0 = <&qup_spi2_data_clk>;
+		interconnects = <&qup_virt MASTER_QUP_CORE_1 QCOM_ICC_TAG_ALWAYS
+				 &qup_virt SLAVE_QUP_CORE_1 QCOM_ICC_TAG_ALWAYS>,
+				<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ACTIVE_ONLY
+				 &config_noc SLAVE_QUP_1 QCOM_ICC_TAG_ACTIVE_ONLY>,
+				<&aggre1_noc MASTER_QUP_1 QCOM_ICC_TAG_ALWAYS
+				 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>;
+		interconnect-names = "qup-core", "qup-config", "qup-memory";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		sensor-hub@0 {
+			compatible = "kyocera,eoss3-sensor-hub";
+			reg = <0>;
+			spi-max-frequency = <19200000>;
+			qcom,low-speed-hz = <1000000>;
+
+			vmicon18-supply = <&vreg_micon_1p8>;
+			vmicon11-supply = <&vreg_micon_1p1>;
+			vsensor18-supply = <&vreg_micon_sensor_1p8>;
+
+			reset-gpios = <&tlmm 109 GPIO_ACTIVE_LOW>;
+			host-intr-gpios = <&tlmm 107 GPIO_ACTIVE_HIGH>;
+			device-intr-gpios = <&tlmm 108 GPIO_ACTIVE_HIGH>;
+
+			/*
+			 * gpio52 (CS) is a boot strap while RST rises, so it is
+			 * owned by this node, not by the controller.
+			 */
+			pinctrl-names = "default", "cs-low", "cs-high", "active";
+			pinctrl-0 = <&micon_int_default &micon_cs_gpio_low &micon_sleep_clk_off>;
+			pinctrl-1 = <&micon_int_default &micon_cs_gpio_low &micon_sleep_clk_on>;
+			pinctrl-2 = <&micon_int_default &micon_cs_gpio_high &micon_sleep_clk_on>;
+			pinctrl-3 = <&micon_int_default &micon_cs_spi &micon_sleep_clk_on>;
+
+			/* Hub axes are rotated 180 degrees against the panel */
+			mount-matrix = "-1", "0", "0",
+				       "0", "-1", "0",
+				       "0", "0", "1";
+		};
+	};
+};
+
+&tlmm {
+	qup_spi2_data_clk: qup-spi2-data-clk-state {
+		miso-pins {
+			pins = "gpio49";
+			function = "qup12";
+			drive-strength = <4>;
+			bias-pull-down;
+		};
+
+		mosi-clk-pins {
+			pins = "gpio50", "gpio51";
+			function = "qup12";
+			drive-strength = <4>;
+			bias-disable;
+		};
+	};
+
+	micon_cs_spi: micon-cs-spi-state {
+		pins = "gpio52";
+		function = "qup12";
+		drive-strength = <4>;
+		bias-disable;
+	};
+
+	micon_cs_gpio_low: micon-cs-gpio-low-state {
+		pins = "gpio52";
+		function = "gpio";
+		drive-strength = <4>;
+		bias-disable;
+		output-low;
+	};
+
+	micon_cs_gpio_high: micon-cs-gpio-high-state {
+		pins = "gpio52";
+		function = "gpio";
+		drive-strength = <4>;
+		bias-disable;
+		output-high;
+	};
+
+	micon_int_default: micon-int-default-state {
+		s3-to-ap-pins {
+			pins = "gpio108";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+
+		ap-to-s3-pins {
+			pins = "gpio107";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		reset-pins {
+			pins = "gpio109";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	micon_vmicon18_default: micon-vmicon18-default-state {
+		pins = "gpio24";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	micon_vmicon11_default: micon-vmicon11-default-state {
+		pins = "gpio110";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	micon_vsensor18_default: micon-vsensor18-default-state {
+		pins = "gpio4";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+&pm8150_gpios {
+	/* stock sensor_sleep_clk_active / _suspend */
+	micon_sleep_clk_on: micon-sleep-clk-on-state {
+		pins = "gpio3";
+		function = "func1";
+		output-enable;
+		bias-disable;
+		power-source = <0>;
+		qcom,drive-strength = <1>;
+	};
+
+	micon_sleep_clk_off: micon-sleep-clk-off-state {
+		pins = "gpio3";
+		function = "normal";
+		input-enable;
+		bias-pull-down;
+		power-source = <0>;
+	};
+};

@@ -1,0 +1,50 @@
+From: BALMUDA Phone (X01A) device port
+Subject: [PATCH] folio: put the landscape favourites bar at the bottom edge of the device
+
+In landscape the favourites bar (dock) was always on the right side of the
+screen ("TODO need to determine screen rotation"). On a phone the dock belongs
+to the edge where the bottom of the device is: the right edge when the screen
+is in Qt::LandscapeOrientation, the left edge in
+Qt::InvertedLandscapeOrientation. The QML already supports the Left location.
+
+Applies to plasma-mobile v6.8.3 (containments/homescreens/folio).
+---
+--- a/containments/homescreens/folio/homescreenstate.cpp
++++ b/containments/homescreens/folio/homescreenstate.cpp
+@@ -7,6 +7,9 @@
+ #include "pagelistmodel.h"
+ 
+ #include <algorithm>
++
++#include <QGuiApplication>
++#include <QScreen>
+ 
+ // TODO don't hardcode, use something more device dependent?
+ constexpr qreal APP_DRAWER_OPEN_DIST = 300;
+@@ -163,6 +166,15 @@
+     connect(this, &HomeScreenState::viewHeightChanged, this, [this]() {
+         Q_EMIT favouritesBarLocationChanged();
+     });
++    if (QScreen *screen = QGuiApplication::primaryScreen()) {
++        connect(screen, &QScreen::orientationChanged, this, [this]() {
++            Q_EMIT favouritesBarLocationChanged();
++        });
++    }
+ 
+     connect(m_homeScreen->folioSettings(), &FolioSettings::homeScreenRowsChanged, this, [this]() {
+         Q_EMIT pageRowsChanged();
+@@ -299,8 +311,14 @@
+ 
+ HomeScreenState::FavouritesBarLocation HomeScreenState::favouritesBarLocation() const
+ {
+-    // TODO need to determine screen rotation and bottom of screen to have Left and Right accordingly
+-    return m_viewHeight < VERTICAL_FAVOURITES_BAR_THRESHOLD && m_viewWidth > m_viewHeight ? Right : Bottom;
++    if (!(m_viewHeight < VERTICAL_FAVOURITES_BAR_THRESHOLD && m_viewWidth > m_viewHeight)) {
++        return Bottom;
++    }
++    // put the bar on the side where the bottom of the device is
++    const QScreen *screen = QGuiApplication::primaryScreen();
++    return screen && screen->orientation() == Qt::InvertedLandscapeOrientation ? Left : Right;
+ }
+ 
+ int HomeScreenState::pageRows() const

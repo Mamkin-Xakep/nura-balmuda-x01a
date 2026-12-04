@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-2.0-only
+
+Files in this directory are derived from the Linux kernel source tree and,
+in part, reconstructed from publicly distributed vendor kernel modules for
+the BALMUDA X01A. They are licensed under GPL-2.0-only.
+
+The full text of GPL-2.0 is available at:
+https://www.kernel.org/doc/Documentation/COPYING
+
+No proprietary firmware is included here. Device-specific code that was
+reverse-engineered from binary modules is provided for interoperability only
+and may be subject to additional terms in your jurisdiction. Check your local
+law before redistribution.

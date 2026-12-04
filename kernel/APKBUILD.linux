@@ -1,0 +1,24 @@
+# Prebuilt mainline kernel for the BALMUDA Phone (X01A), built out of tree
+# from lazybrar/avicii-mainline v7.3-rc7 by build-direct-linux.sh.
+_flavor="balmuda-x01a"
+pkgname=linux-$_flavor
+pkgver=7.3_rc7
+pkgrel=22
+pkgdesc="Mainline kernel for BALMUDA Phone (prebuilt)"
+arch="aarch64"
+url="https://kernel.org"
+license="GPL-2.0-only"
+options="!strip !check !tracedeps"
+source="
+	x01a-kernel.tar
+	config-$_flavor.aarch64
+"
+
+package() {
+	mkdir -p "$pkgdir"
+	tar -C "$pkgdir" -xf "$srcdir"/x01a-kernel.tar
+}
+sha512sums="
+8f658aebc483101109502b23472602f731a8387463851e9991f2f41dfecdc004baeabf2aa4ef3626a2aa221ad18e8b467cd409640a8a66bbbb708562305dd50d  x01a-kernel.tar
+5b82c2ac762e94c9e33fdab9ee48963560dd953cc46e197b98baa8538cf27025fed3d1735bd7d8c746c81446e695148eeeb4c5a2c91067c1bfc191fdb0d9887c  config-balmuda-x01a.aarch64
+"

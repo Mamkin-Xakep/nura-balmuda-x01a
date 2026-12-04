@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Flashlight
+Name[ru]=Фонарик
+Comment=Torch brightness
+Comment[ru]=Яркость фонарика
+Exec=x01a-torch-settings
+Icon=flashlight-on
+Categories=Utility;

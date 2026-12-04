@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ "$(plymouth-set-default-theme 2>/dev/null)" = nura ]; then
+	plymouth-set-default-theme --reset 2>/dev/null || true
+fi
+exit 0

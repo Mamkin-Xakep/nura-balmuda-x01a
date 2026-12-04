@@ -1,0 +1,30 @@
+--- work/breeze-style.qml.orig	2026-11-30 22:25:33.092799669 +0300
++++ keyboard-breeze-style.qml	2026-11-30 22:26:25.588176472 +0300
+@@ -50,13 +50,26 @@
+         }
+     }
+ 
++    // x01a (BALMUDA Phone): in the two landscape rotations the shell panels do not
++    // span the whole screen width: the navigation panel is at the screen edge on the
++    // USB-C side and the camera hole strip (x01a-cutout-guard) at the other edge.
++    // KWin positions the input panel by centring it in the work area, but it never
++    // shrinks it (see InputPanelV1Window::resetPosition), so a full width keyboard
++    // ends up under those panels. Keep the keyboard inside the work area instead.
++    readonly property bool x01aPanelsOnSides: Screen.width > Screen.height && Screen.height < 500
++    // The strip is 165 panel px; use a bit more: KWin only centres the keyboard in the
++    // work area if it is strictly narrower than it.
++    readonly property real x01aCutoutStrip: 180 / Screen.devicePixelRatio // see x01a-cutout-guard
++    readonly property real x01aNavigationPanel: Kirigami.Units.gridUnit * 2 // MobileShell.Constants.defaultNavigationPanelThickness
++    readonly property real x01aAvailableWidth: Screen.width - (x01aPanelsOnSides ? x01aCutoutStrip + x01aNavigationPanel : 0)
++
+     // Always have the keyboard panel be 30% of the screen height, or 150px (whichever is larger)
+     readonly property real targetKeyboardHeight: Math.max(Screen.height * 0.3, 150)
+ 
+     // The value to multiply the height by to get the width
+     readonly property real aspectRatio: {
+         // Ratio to just fill the screen width
+-        const fillScreenWidth = Screen.width / targetKeyboardHeight;
++        const fillScreenWidth = currentStyle.x01aAvailableWidth / targetKeyboardHeight; // x01a: was Screen.width
+         if (PlasmaKeyboardSettings.panelFillScreenWidth) {
+             return fillScreenWidth;
+         }

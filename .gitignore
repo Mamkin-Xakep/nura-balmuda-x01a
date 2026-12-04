@@ -1,0 +1,41 @@
+# Compiled artifacts and boot images (may contain vendor blobs)
+artifacts/
+*.img
+*.apk
+*.dtb
+*.dtbo
+*.ko
+*.o
+*.zst
+
+# Backups of phone partitions and firmware blobs — NEVER publish
+backup/
+firmware-x01a/
+*.mbn
+*.bin
+*.elf
+*.tar
+*.tar.gz
+*.zst
+
+# Logs, screenshots and generated state
+*.log
+screenshots/
+work/
+*.raw
+*.png
+!extras/plymouth-nura/*.png
+
+# Local secrets / device identity
+*.key
+*.pem
+id_rsa*
+ssh_config
+known_hosts
+.local/
+.secrets
+
+# Build trees
+out*/
+.chroot/
+.cache/
