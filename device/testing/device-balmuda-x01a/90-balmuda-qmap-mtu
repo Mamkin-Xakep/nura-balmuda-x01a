@@ -1,0 +1,16 @@
+#!/bin/sh
+# The IPA netdev (rmnet_ipa0) is limited to a 1500-byte MTU and every QMAP
+# packet carries a 4-byte MAP header plus an 8-byte checksum (MAPv5) header,
+# so the mux interfaces can carry 1488 bytes at most. ModemManager asks for
+# more, and full-size packets (TLS certificates) are then silently dropped.
+case "$1" in
+qmapmux*) ;;
+*) exit 0 ;;
+esac
+case "$2" in
+up|pre-up|dhcp4-change) ;;
+*) exit 0 ;;
+esac
+mtu=$(cat "/sys/class/net/$1/mtu" 2>/dev/null) || exit 0
+[ "$mtu" -gt 1488 ] && ip link set dev "$1" mtu 1488
+exit 0

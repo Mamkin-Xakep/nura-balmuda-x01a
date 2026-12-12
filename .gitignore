@@ -1,0 +1,7 @@
+x01a-kernel.tar
+x01a-firmware.tar.gz
+*.bin
+*.mbn
+*.mdt
+*.apk
+*.img

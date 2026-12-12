@@ -1,0 +1,71 @@
+From: Nura <nura@localhost>
+Subject: [PATCH] libcamera: Add OV8856 and OV48B sensor support
+
+Sensor properties and helpers for the BALMUDA Phone cameras.
+---
+diff -ru a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+--- a/src/ipa/libipa/camera_sensor_helper.cpp	2026-11-01 07:25:30.000000000 +0000
++++ b/src/ipa/libipa/camera_sensor_helper.cpp	2026-11-30 19:58:42.710292644 +0000
+@@ -851,6 +851,26 @@
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov64a40", CameraSensorHelperOv64a40)
+ 
++class CameraSensorHelperOv48b : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv48b()
++	{
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 256 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov48b", CameraSensorHelperOv48b)
++
++class CameraSensorHelperOv8856 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv8856()
++	{
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 128 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov8856", CameraSensorHelperOv8856)
++
+ class CameraSensorHelperOv8858 : public CameraSensorHelper
+ {
+ public:
+diff -ru a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp	2026-11-01 07:25:30.000000000 +0000
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp	2026-11-30 19:58:42.710094706 +0000
+@@ -524,6 +524,32 @@
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "ov48b", {
++			.unitCellSize = { 800, 800 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeColorBars, 1 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
++		{ "ov8856", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeColorBars, 1 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "ov8858", {
+ 			.unitCellSize = { 1120, 1120 },
+ 			.testPatternModes = {

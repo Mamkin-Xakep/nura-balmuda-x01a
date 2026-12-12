@@ -1,0 +1,26 @@
+# Prebuilt mainline kernel for the BALMUDA Phone (X01A).
+# Sources: https://github.com/Mamkin-Xakep/linux-balmuda-x01a — patches against
+# torvalds/linux v7.3-rc7, built by ./build.sh. The tarball below is that
+# build's out/x01a-kernel.tar (GPL-2.0-only; sources available there).
+_flavor="balmuda-x01a"
+pkgname=linux-$_flavor
+pkgver=7.3_rc7
+pkgrel=28
+pkgdesc="Mainline kernel for BALMUDA Phone (prebuilt)"
+arch="aarch64"
+url="https://kernel.org"
+license="GPL-2.0-only"
+options="!strip !check !tracedeps"
+source="
+	x01a-kernel.tar
+	config-$_flavor.aarch64
+"
+
+package() {
+	mkdir -p "$pkgdir"
+	tar -C "$pkgdir" -xf "$srcdir"/x01a-kernel.tar
+}
+sha512sums="
+6d726cb07a24aa0a85e634d10277eee7999432ba72356bdbad3c56b0bc8e6a7c1cd878f309f3ce5e6a3cc0e424a0f311bc8bb6c8954142648ecea2360a27512e  x01a-kernel.tar
+5b82c2ac762e94c9e33fdab9ee48963560dd953cc46e197b98baa8538cf27025fed3d1735bd7d8c746c81446e695148eeeb4c5a2c91067c1bfc191fdb0d9887c  config-balmuda-x01a.aarch64
+"

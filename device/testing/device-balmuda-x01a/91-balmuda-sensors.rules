@@ -1,0 +1,7 @@
+# Accelerometer of the EOS S3 sensor hub is rotated 180 degrees against the panel
+SUBSYSTEM=="iio", ATTR{name}=="eoss3-shub", ENV{ACCEL_MOUNT_MATRIX}="-1, 0, 0; 0, -1, 0; 0, 0, 1"
+
+# X01A sensors sit on i2c and the EOS S3 hub, not on the ADSP/SDSP (SSC).
+# The SSC probe spins the main loop during startup and makes iio-sensor-proxy
+# crash on an early ClaimAccelerometer.
+SUBSYSTEM=="misc", KERNEL=="fastrpc-*", ENV{IIO_SENSOR_PROXY_TYPE}=""

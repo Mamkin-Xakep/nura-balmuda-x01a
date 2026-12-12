@@ -1,0 +1,113 @@
+pkgname=firmware-balmuda-x01a
+pkgver=1.200
+pkgrel=2
+pkgdesc="Firmware for the BALMUDA Phone (X01A), extracted from stock A101BM 1.200"
+subpackages="
+	$pkgname-adreno
+	$pkgname-adsp
+	$pkgname-bluetooth
+	$pkgname-cdsp
+	$pkgname-ipa
+	$pkgname-modem
+	$pkgname-sensorhub
+	$pkgname-venus
+	$pkgname-wlan
+	"
+url="https://nura.eco"
+arch="aarch64"
+license="proprietary"
+makedepends="pil-squasher"
+options="!check !strip !archcheck !tracedeps textrels pmb:cross-native"
+source="x01a-firmware.tar.gz
+	Shub.bin
+	FFE.bin
+	"
+builddir="$srcdir/x01a-firmware"
+
+_fwdir="usr/lib/firmware/qcom/sm7250/balmuda/x01a"
+
+build() {
+	for i in *.mdt; do
+		pil-squasher "${i%.mdt}".mbn "$i"
+	done
+}
+
+package() {
+	# parent package is empty
+	mkdir -p "$pkgdir"
+}
+
+adreno() {
+	pkgdesc="BALMUDA Phone adreno firmware"
+
+	install -Dm644 "$builddir"/a620_zap.mbn -t "$subpkgdir/$_fwdir/"
+}
+
+adsp() {
+	pkgdesc="BALMUDA Phone adsp firmware"
+
+	install -Dm644 "$builddir"/adsp.mbn "$builddir"/adsp2.mbn -t "$subpkgdir/$_fwdir/"
+	install -Dm644 "$builddir"/adsp*.jsn -t "$subpkgdir/$_fwdir/"
+}
+
+bluetooth() {
+	pkgdesc="BALMUDA Phone bluetooth firmware"
+
+	install -Dm644 "$builddir"/bt/crbtfw32.tlv -t "$subpkgdir/usr/lib/firmware/qca/"
+	install -Dm644 "$builddir"/bt/crnv32.bin -t "$subpkgdir/usr/lib/firmware/qca/"
+	install -Dm644 "$builddir"/bt/crnv32u.bin -t "$subpkgdir/usr/lib/firmware/qca/"
+}
+
+cdsp() {
+	pkgdesc="BALMUDA Phone cdsp firmware"
+
+	install -Dm644 "$builddir"/cdsp.mbn -t "$subpkgdir/$_fwdir/"
+	install -Dm644 "$builddir"/cdsp*.jsn -t "$subpkgdir/$_fwdir/"
+}
+
+ipa() {
+	pkgdesc="BALMUDA Phone ipa firmware"
+
+	install -Dm644 "$builddir"/ipa_fws.mbn -t "$subpkgdir/$_fwdir/"
+}
+
+modem() {
+	pkgdesc="BALMUDA Phone modem firmware"
+
+	install -Dm644 "$builddir"/modem.mbn -t "$subpkgdir/$_fwdir/"
+	install -Dm644 "$builddir"/modem*.jsn -t "$subpkgdir/$_fwdir/"
+
+	cp -r "$builddir"/modem_pr/ "$subpkgdir/$_fwdir/"
+	find "$subpkgdir/$_fwdir/" -type d -exec chmod 0755 {} \;
+	find "$subpkgdir/$_fwdir/" -type f -exec chmod 0644 {} \;
+}
+
+venus() {
+	pkgdesc="BALMUDA Phone venus firmware"
+
+	install -Dm644 "$builddir"/venus.mbn -t "$subpkgdir/$_fwdir/"
+}
+
+wlan() {
+	pkgdesc="BALMUDA Phone wlan firmware"
+
+	# WCN3990 co-processor image loaded by the modem, and the board data
+	# ath10k picks up as ath10k/WCN3990/hw1.0/board-2.bin via firmware-name.
+	install -Dm644 "$builddir"/wlanmdsp.mbn -t "$subpkgdir/$_fwdir/"
+	install -Dm644 "$builddir"/bdwlan.bin \
+		"$subpkgdir/usr/lib/firmware/ath10k/WCN3990/hw1.0/balmuda/x01a/board.bin"
+	install -Dm644 "$builddir"/regdb.bin \
+		"$subpkgdir/usr/lib/firmware/ath10k/WCN3990/hw1.0/regdb.bin"
+}
+sensorhub() {
+	pkgdesc="BALMUDA Phone QuickLogic EOS S3 sensor hub firmware"
+
+	install -Dm644 "$srcdir"/Shub.bin "$srcdir"/FFE.bin -t "$subpkgdir/$_fwdir/"
+}
+
+
+sha512sums="
+6681ff75fd5d3e0a4a6bddf0b55799460997906a975b3f5f86d6b1d27e70292bdbb64581a3e173243c5230f58187d03606848550fa6a33ca407be9d3c505f515  x01a-firmware.tar.gz
+70b15ac40562b0b9e53848cc1df08d5275fc85e873e5d89b76b799789954106e1615d58bab211326d991f516d92f6c8af5263be2f7f4a27efcb8a8d308544ac2  Shub.bin
+22adb15635fb88c189c78fa549ed4a781d72a1fa02662a2f78bc9f7264f570e4a3f04b5d678507d924c88d9e43ccd8960348a9100ffdba2d00deab579e2b17f1  FFE.bin
+"

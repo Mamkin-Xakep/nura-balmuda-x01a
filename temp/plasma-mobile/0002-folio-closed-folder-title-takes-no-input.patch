@@ -1,0 +1,35 @@
+From: BALMUDA Phone (X01A) device port
+Subject: [PATCH] folio: don't let the title of the closed folder view take input
+
+The closed folder view is not hidden but moved down by its own height
+(Translate { y: folderView.height } in FolioHomeScreen.qml). The folder
+title is placed above the folder background; when the background is
+taller than the view (landscape on a 16:9 phone) the title ends up above
+the top of the view and, after the translation, inside the bottom ~10-20
+px of the screen. It is invisible (opacity 0) but still takes input: a
+tap there switches the title into edit mode, the TextEdit takes the
+active focus and the virtual keyboard pops up. In portrait the strip is
+covered by the bottom navigation panel; with the panel at the side in
+landscape it is not.
+
+Only enable the title while the folder view is shown.
+
+Applies to plasma-mobile v6.8.3.
+---
+--- a/containments/homescreens/folio/qml/FolderView.qml
++++ b/containments/homescreens/folio/qml/FolderView.qml
+@@ -81,6 +81,14 @@
+ 
+         folder: root.folder
+ 
++        // The closed folder view is not hidden, only moved down by its own height
++        // (see FolioHomeScreen.qml). When the folder background is taller than the
++        // view (e.g. in landscape), the title sits above the top of the view and so
++        // stays on the screen as an invisible strip at the bottom edge; a tap there
++        // switches the title into edit mode and brings up the virtual keyboard.
++        // Only accept input while the folder is actually shown.
++        enabled: root.opacity > 0
++
+         opacity: (root.opacity === 1) ? 1 : 0
+         Behavior on opacity {
+             NumberAnimation { duration: Kirigami.Units.shortDuration }

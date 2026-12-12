@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=X01A Test
+Name[ru]=Тест железа
+Comment=Touchscreen, motion sensors, proximity, light, keys, battery, flash
+Exec=env QML_XHR_ALLOW_FILE_READ=1 /usr/lib/qt6/bin/qmlscene /usr/share/x01a-hwtest/main.qml
+Icon=preferences-desktop-peripherals
+Categories=System;Utility;

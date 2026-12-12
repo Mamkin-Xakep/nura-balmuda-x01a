@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+# Minimal QMI-over-QRTR request tool: keeps one client socket so that a
+# Bind request applies to the requests that follow it.
+#   qmi-qrtr SERVICE MSGID[:TLV=HEX,...] [MSGID[:...] ...]
+import socket, struct, subprocess, sys
+
+
+def find_service(svc):
+    out = subprocess.run(["qrtr-lookup"], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) >= 5 and f[0] == str(svc) and f[3] == "0":
+            return int(f[3]), int(f[4])
+    sys.exit(f"service {svc} not found")
+
+
+def main():
+    svc = int(sys.argv[1], 0)
+    addr = find_service(svc)
+    s = socket.socket(socket.AF_QIPCRTR, socket.SOCK_DGRAM)
+    s.settimeout(10)
+    for txn, req in enumerate(sys.argv[2:], 1):
+        mid, _, args = req.partition(":")
+        mid = int(mid, 0)
+        body = b""
+        for a in filter(None, args.split(",")):
+            t, v = a.split("=")
+            v = bytes.fromhex(v)
+            body += struct.pack("<BH", int(t, 0), len(v)) + v
+        s.sendto(struct.pack("<BHHH", 0, txn, mid, len(body)) + body, addr)
+        while True:
+            try:
+                msg = s.recv(65536)
+            except socket.timeout:
+                print(f"0x{mid:04x}: timeout")
+                break
+            mtype, mtxn, rmid, ml = struct.unpack_from("<BHHH", msg)
+            p, i, out = msg[7:7 + ml], 0, []
+            while i + 3 <= len(p):
+                t, l = struct.unpack_from("<BH", p, i)
+                out.append(f"{t:#04x}={p[i + 3:i + 3 + l].hex()}")
+                i += 3 + l
+            kind = {2: "resp", 4: "ind"}.get(mtype, mtype)
+            print(f"0x{rmid:04x} {kind}: {' '.join(out)}")
+            if mtype == 2 and mtxn == txn:
+                break
+
+
+main()

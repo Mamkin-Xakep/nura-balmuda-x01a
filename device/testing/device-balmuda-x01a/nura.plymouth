@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Nura
+Description=Nura logo "spin"
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nura
+ScriptFile=/usr/share/plymouth/themes/nura/nura.script
